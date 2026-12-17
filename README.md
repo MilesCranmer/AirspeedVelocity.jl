@@ -65,14 +65,12 @@ AirspeedVelocity.jl provides two ways to display benchmark results in GitHub Act
 
 ### Option 1: PR Comments
 
-Posts benchmark results as comments on pull requests.
-
-Add `.github/workflows/benchmark.yml` to your package:
+Add these two files to `.github/workflows/` in your package. `benchmark.yml` runs the benchmarks:
 
 ```yaml
 name: Benchmark this PR
 on:
-  pull_request_target:
+  pull_request:
     branches: [ master ]  # change to your default branch
 permissions:
   pull-requests: write    # needed to post comments
@@ -85,6 +83,28 @@ jobs:
         with:
           julia-version: '1'
 ```
+
+`benchmark_comment.yml` posts the results on PRs from forks, which GitHub doesn't allow to comment themselves:
+
+```yaml
+name: Benchmark comment
+on:
+  workflow_run:
+    workflows: ["Benchmark this PR"]  # must match the name: in benchmark.yml
+    types: [completed]
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: MilesCranmer/AirspeedVelocity.jl/comment@action-v1
+```
+
+**Migrating from `pull_request_target`.** GitHub now blocks `pull_request_target` by default in public repositories.
+Change `pull_request_target:` to `pull_request:` in your benchmark workflow and add `benchmark_comment.yml`.
 
 ### Option 2: Job Summary
 
