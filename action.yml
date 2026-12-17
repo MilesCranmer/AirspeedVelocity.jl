@@ -182,10 +182,11 @@ runs:
       env:
         JOB_SUMMARY: ${{ inputs.job-summary == 'true' }}
         HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
       run: |
         if [[ $JOB_SUMMARY == true ]]; then
           route=summary
-        elif [[ $GITHUB_EVENT_NAME == pull_request && $HEAD_REPOSITORY != "$GITHUB_REPOSITORY" ]]; then
+        elif [[ $GITHUB_EVENT_NAME == pull_request && $HEAD_REPOSITORY != "$GITHUB_REPOSITORY" && $REPOSITORY_PRIVATE != true ]]; then
           route=artifact
           echo "::notice::PRs from forks can't comment, so benchmark_comment.yml posts these results on the PR. They are also in this run's job summary. Setup: https://github.com/MilesCranmer/AirspeedVelocity.jl#option-1-pr-comments"
         else
