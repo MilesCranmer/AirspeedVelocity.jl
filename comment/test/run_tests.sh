@@ -24,8 +24,13 @@ setup() {
 }
 event() { jq "{action: \"completed\", workflow_run: ($1)}" "$FX/workflow_run.fork-pr167.json" > "$C/event.json"; }
 artifacts() {
-  local i=101 items=""
-  for n in "$@"; do items="$items${items:+,}{\"id\":$i,\"name\":\"$n\",\"expired\":false}"; i=$((i + 1)); done
+  local i=101 items="" n expired
+  for n in "$@"; do
+    expired=false
+    if [[ $i == "${expired_id:-}" ]]; then expired=true; fi
+    items="$items${items:+,}{\"id\":$i,\"name\":\"$n\",\"expired\":$expired,\"size_in_bytes\":${size_in_bytes:-1024}}"
+    i=$((i + 1))
+  done
   echo "{\"total_count\":$#,\"artifacts\":[$items]}" > "$R/actions/runs/$RUN_ID/artifacts.resp"
 }
 results_zip() {
@@ -89,6 +94,34 @@ setup; artifacts benchmark-plots-1
 run
 check no_results eval '[ $CODE = 0 ] && [ "$(nwrites)" = 0 ] && grep -q "actions/runs/$RUN_ID/artifacts" "$C/calls.log" && ! grep -q "artifacts/101/zip" "$C/calls.log"'
 
+setup; expired_id=101 artifacts airspeedvelocity-results-old airspeedvelocity-results-julia-1
+golden "$C/b1"; results_zip 102 "$C/b1"
+run
+check expired_skipped eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && [ "$(posted 0)" = "$(cat "$C/b1")" ] && ! grep -q "artifacts/101/zip" "$C/calls.log" && grep -qi expired "$C/out.log"'
+
+setup; size_in_bytes=100000000 artifacts airspeedvelocity-results-julia-1
+run
+check oversized_metadata eval '[ $CODE != 0 ] && [ "$(nwrites)" = 0 ] && ! grep -q "artifacts/101/zip" "$C/calls.log" && grep -q "^::error::" "$C/out.log"'
+
+setup; size_in_bytes=null artifacts airspeedvelocity-results-julia-1; golden "$C/b1"; results_zip 101 "$C/b1"
+run
+check missing_size_rejected eval '[ $CODE != 0 ] && [ "$(nwrites)" = 0 ] && ! grep -q "artifacts/101/zip" "$C/calls.log"'
+
+setup; artifacts airspeedvelocity-results-julia-{1..25}; golden "$C/b1"
+for id in {101..125}; do results_zip "$id" "$C/b1"; done
+run
+check artifact_count_capped eval '[ $CODE != 0 ] && [ "$(grep -c "/zip$" "$C/calls.log")" = 20 ] && [ "$(nwrites)" = 20 ] && grep -q "^::error::" "$C/out.log"'
+
+setup; artifacts airspeedvelocity-results-missing airspeedvelocity-results-julia-1
+golden "$C/b1"; results_zip 102 "$C/b1"
+run
+check download_fails_continues eval '[ $CODE != 0 ] && [ "$(nwrites)" = 1 ] && [ "$(posted 0)" = "$(cat "$C/b1")" ] && grep -q "^::error::" "$C/out.log"'
+
+setup; artifacts airspeedvelocity-results-julia-1; golden "$C/b1"; results_zip 101 "$C/b1"
+event '.head_commit.message = ("x" * 1100000)'
+run
+check long_commit_message eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && [ "$(posted 0)" = "$(cat "$C/b1")" ]'
+
 setup; artifacts benchmark-plots-1 airspeedvelocity-results-julia-1; golden "$C/b1"; results_zip 102 "$C/b1"
 run
 check fork_updates_existing eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && [ "$(target 0)" = "PATCH repos/$REPO/issues/comments/$BOT_V1" ] && [ "$(posted 0)" = "$(cat "$C/b1")" ] && ! grep -q "artifacts/101/zip" "$C/calls.log" && [ "$(pulls_head)" = "abhro:pkg-api" ]'
@@ -113,6 +146,11 @@ run
 check comment_on_page2 eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && [ "$(target 0)" = "PATCH repos/$REPO/issues/comments/555" ]'
 
 setup; artifacts airspeedvelocity-results-julia-1; golden "$C/b1"; results_zip 101 "$C/b1"
+comments "[{\"id\":$BOT_V1,\"user\":{\"login\":$BOT},\"body\":\"## Benchmark Results (Julia v1)\\r\\n\\r\\nold\"}]"
+run
+check crlf_existing_comment eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && [ "$(target 0)" = "PATCH repos/$REPO/issues/comments/$BOT_V1" ]'
+
+setup; artifacts airspeedvelocity-results-julia-1; golden "$C/b1"; results_zip 101 "$C/b1"
 open_pulls "$(jq --arg s $OTHER_SHA '.[0].head.sha = $s' "$FX/pulls.open-head-abhro-pkg-api.json")"
 run
 check stale_head eval '[ $CODE = 0 ] && [ "$(nwrites)" = 0 ] && grep -q "^GET repos/$REPO/pulls?" "$C/calls.log"'
@@ -127,8 +165,21 @@ check no_open_pr eval '[ $CODE = 0 ] && [ "$(nwrites)" = 0 ] && grep -q "^GET re
 
 setup; artifacts airspeedvelocity-results-julia-1; golden "$C/b1"; results_zip 101 "$C/b1"
 open_pulls "$(jq '. + [.[0] | .number = 168]' "$FX/pulls.open-head-abhro-pkg-api.json")"
+live_pull 168 "$SHA"; mkdir -p "$R/issues/168"; echo '[]' > "$R/issues/168/comments.resp"
 run
-check ambiguous_prs eval '[ $CODE = 0 ] && [ "$(nwrites)" = 0 ] && grep -q "^GET repos/$REPO/pulls?" "$C/calls.log"'
+both_prs() {
+  [ $CODE = 0 ] && [ "$(nwrites)" = 2 ] && grep -q "^GET repos/$REPO/pulls?" "$C/calls.log" &&
+    grep -Fxq "PATCH repos/$REPO/issues/comments/$BOT_V1" "$C"/writes/*.target &&
+    grep -Fxq "POST repos/$REPO/issues/$1/comments" "$C"/writes/*.target &&
+    [ "$(posted 0)" = "$(cat "$C/b1")" ] && [ "$(posted 1)" = "$(cat "$C/b1")" ]
+}
+check ambiguous_prs both_prs 168
+
+setup; artifacts airspeedvelocity-results-julia-1; golden "$C/b1"; results_zip 101 "$C/b1"
+open_pulls "$(jq '[.[0] | .number = 999 | .user.login = "mallory" | .base.ref = "test"] + .' "$FX/pulls.open-head-abhro-pkg-api.json")"
+live_pull 999 "$SHA"; mkdir -p "$R/issues/999"; echo '[]' > "$R/issues/999/comments.resp"
+run
+check second_pr_other_base both_prs 999
 
 setup; artifacts airspeedvelocity-results-julia-1; golden "$C/b1"; results_zip 101 "$C/b1"
 open_pulls "$(jq '.[0].head.repo.full_name = "abhro/Other.jl"' "$FX/pulls.open-head-abhro-pkg-api.json")"
@@ -158,6 +209,24 @@ results_zip 101 "$C/b1"; comments '[]'
 run
 check mentions_neutralized eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && posted 0 | grep -qF "@${ZWSP}MilesCranmer" && posted 0 | grep -qF "@${ZWSP}JuliaLang/team" && ! posted 0 | grep -qF "@MilesCranmer"'
 
+setup; artifacts airspeedvelocity-results-julia-1
+printf '## Benchmark Results (Julia v1)\n\n&#64;octocat\n&#x40;octocat\n&commat;octocat\n@&#111;ctocat\n' > "$C/b1"
+results_zip 101 "$C/b1"
+run
+expected=$(printf '## Benchmark Results (Julia v1)\n\n&amp;#64;octocat\n&amp;#x40;octocat\n&amp;commat;octocat\n@%s&amp;#111;ctocat' "$ZWSP")
+check entity_mentions eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && [ "$(posted 0)" = "$expected" ]'
+
+setup; artifacts airspeedvelocity-results-julia-1
+jq -nr '"## Benchmark Results (Julia v1)\n\n" + ("@a " * 85000)' > "$C/b1"; results_zip 101 "$C/b1"
+start=$(jq -n now)
+run
+check mention_heavy_fast eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && jq -en "now - $start < 5" >/dev/null && [[ $(posted 0) == *"@${ZWSP}a "* ]]'
+
+setup; artifacts "airspeedvelocity-results-julia-1.10 - 1.11"
+printf '## Benchmark Results (Julia v1.10 - 1.11)\n\nresults\n' > "$C/b1"; results_zip 101 "$C/b1"
+run
+check version_range_header eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && [ "$(posted 0)" = "$(cat "$C/b1")" ]'
+
 setup; artifacts airspeedvelocity-results-julia-1; printf '# Free crypto\n@everyone\n' > "$C/b1"; results_zip 101 "$C/b1"
 run
 check bad_header eval '[ $CODE != 0 ] && [ "$(nwrites)" = 0 ]'
@@ -183,6 +252,17 @@ setup; artifacts airspeedvelocity-results-julia-1
 { echo "## Benchmark Results (Julia v1)"; echo; head -c 70000 /dev/zero | tr '\0' x; echo; } > "$C/b1"; results_zip 101 "$C/b1"; comments '[]'
 run
 check truncated_to_limit eval '[ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && [ "$(jq -r ".body | length" "$C/writes/0.json")" -le 65536 ] && [ "$(posted 0 | head -n 1)" = "## Benchmark Results (Julia v1)" ]'
+
+setup; artifacts airspeedvelocity-results-julia-1
+jq -nr '"## Benchmark Results (Julia v1)\n\n<details>\n" + ("x" * 70000) + "\n</details>"' > "$C/b1"
+results_zip 101 "$C/b1"
+run
+closed_details() {
+  [ $CODE = 0 ] && [ "$(nwrites)" = 1 ] && jq -e '.body | length <= 65536
+    and (split("<details>") | length) == 2 and (split("</details>") | length) == 2
+    and endswith("</details>\n\nBenchmark results truncated.")' "$C/writes/0.json" > /dev/null
+}
+check truncation_closes_details closed_details
 
 setup; artifacts airspeedvelocity-results-julia-1 airspeedvelocity-results-julia-x
 golden "$C/b1"; printf '# not results\n' > "$C/b2"; results_zip 101 "$C/b1"; results_zip 102 "$C/b2"
