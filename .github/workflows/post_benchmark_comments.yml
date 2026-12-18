@@ -1,0 +1,19 @@
+name: Post benchmark comments
+
+on:
+  workflow_run:
+    workflows: ['Benchmark PR with Comments']
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./comment

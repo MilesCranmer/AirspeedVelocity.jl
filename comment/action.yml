@@ -1,0 +1,18 @@
+name: 'Post AirspeedVelocity benchmark comments'
+description: 'Post benchmark results from a completed pull request workflow run.'
+
+runs:
+  using: composite
+  steps:
+    - name: Require a workflow_run event
+      if: ${{ github.event_name != 'workflow_run' }}
+      shell: bash
+      run: |
+        echo '::error::Run the comment action from a workflow_run workflow.'
+        exit 1
+
+    - name: Post benchmark comments
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/post_comments.sh"

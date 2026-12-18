@@ -43,6 +43,12 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           file: lcov.info
 
+  comment-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash comment/test/run_tests.sh comment/post_comments.sh
+
   docs:
     name: Documentation
     runs-on: ubuntu-latest
