@@ -176,15 +176,42 @@ runs:
           } >> body.md
         fi
 
+    - name: Choose where to publish results
+      id: results
+      shell: bash
+      env:
+        JOB_SUMMARY: ${{ inputs.job-summary == 'true' }}
+        HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+      run: |
+        if [[ $JOB_SUMMARY == true ]]; then
+          route=summary
+        elif [[ $GITHUB_EVENT_NAME == pull_request && $HEAD_REPOSITORY != "$GITHUB_REPOSITORY" && $REPOSITORY_PRIVATE != true ]]; then
+          route=artifact
+          echo "::notice::PRs from forks can't comment, so benchmark_comment.yml posts these results on the PR. They are also in this run's job summary. Setup: https://github.com/MilesCranmer/AirspeedVelocity.jl#option-1-pr-comments"
+        else
+          route=comment
+        fi
+        echo "route=$route" >> "$GITHUB_OUTPUT"
+
     - name: Write to job summary
-      if: ${{ inputs.job-summary == 'true' }}
+      if: ${{ steps.results.outputs.route != 'comment' }}
       shell: bash
       env:
         GITHUB_TOKEN: ""
       run: cat body.md >> "$GITHUB_STEP_SUMMARY"
 
+    - name: Upload benchmark results
+      if: ${{ steps.results.outputs.route == 'artifact' }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: airspeedvelocity-results-julia-${{ inputs.julia-version }}
+        path: body.md
+        overwrite: true
+        if-no-files-found: error
+
     - name: Find comment
-      if: ${{ inputs.job-summary != 'true' }}
+      if: ${{ steps.results.outputs.route == 'comment' }}
       uses: peter-evans/find-comment@v4
       id: find
       with:
@@ -193,7 +220,7 @@ runs:
         body-includes: "Benchmark Results (Julia v${{ inputs.julia-version }})"
 
     - name: Create or update comment
-      if: ${{ inputs.job-summary != 'true' }}
+      if: ${{ steps.results.outputs.route == 'comment' }}
       uses: peter-evans/create-or-update-comment@v5
       with:
         comment-id: ${{ steps.find.outputs.comment-id }}
