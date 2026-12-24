@@ -2,7 +2,6 @@ module PlotUtils
 
 import ..Utils: get_spec_str, get_reasonable_time_unit
 using Statistics: median
-using JSON3: JSON3
 using PlotlyLight: Plot, Config
 using Pkg: PackageSpec
 using OrderedCollections: OrderedDict
