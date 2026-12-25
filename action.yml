@@ -17,6 +17,7 @@ inputs:
   exeflags:      { default: '',             description: '--exeflags for Julia' }
   extra-pkgs:    { default: '',             description: '--add extra packages (comma-sep)' }
   job-summary:   { default: 'false',        description: 'Output to job summary instead of PR comment' }
+  cache:         { default: 'true',         description: 'Cache the Julia depot between runs with julia-actions/cache' }
 
 runs:
   using: composite
@@ -37,6 +38,7 @@ runs:
         version: ${{ inputs.julia-version }}
 
     - name: Cache Julia packages
+      if: ${{ inputs.cache == 'true' }}
       uses: julia-actions/cache@v3
       env:
         GITHUB_TOKEN: ""

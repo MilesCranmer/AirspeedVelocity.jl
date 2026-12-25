@@ -161,6 +161,7 @@ Each matrix leg writes its own comment (Option 1) or section in the job summary 
 | `exeflags`        | `""`             | `--exeflags` for Julia runner               |
 | `extra-pkgs`      | `""`             | `--add` extra packages (comma-separated)    |
 | `force-time-unit` | `""`             | Force a time unit (excluding load time)     |
+| `cache`           | `"true"`         | Cache the Julia depot between runs          |
 
 ## Further examples
 
