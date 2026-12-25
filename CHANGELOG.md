@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.7](https://github.com/MilesCranmer/AirspeedVelocity.jl/compare/v0.6.6...v0.6.7) (2026-12-25)
+
+
+### Features
+
+* allow disabling depot caching ([#175](https://github.com/MilesCranmer/AirspeedVelocity.jl/issues/175)) ([4b337e8](https://github.com/MilesCranmer/AirspeedVelocity.jl/commit/4b337e817bd175a1b2153b991989bfa305b49437))
+
+
+### Bug Fixes
+
+* move away from pull_request_target ([#170](https://github.com/MilesCranmer/AirspeedVelocity.jl/issues/170)) ([29f5dd0](https://github.com/MilesCranmer/AirspeedVelocity.jl/commit/29f5dd022c97b51358715c34516e13fff97d2c16)), closes [#169](https://github.com/MilesCranmer/AirspeedVelocity.jl/issues/169)
+
 ## [0.6.6](https://github.com/MilesCranmer/AirspeedVelocity.jl/compare/v0.6.5...v0.6.6) (2026-10-15)
 
 
