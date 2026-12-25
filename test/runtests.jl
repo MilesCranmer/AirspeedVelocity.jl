@@ -327,7 +327,7 @@ end
 @testitem "Dirty repo with filter" begin
     using AirspeedVelocity
     using Pkg
-    using JSON3
+    using JSON
 
     # Create a package with a dirty repo:
     tmpdir = mktempdir()
@@ -362,7 +362,7 @@ end
     )
     @test isfile(joinpath(results_dir, "results_TestPackage@dirty.json"))
     # check that only the cos benchmark was run:
-    results = JSON3.read(joinpath(results_dir, "results_TestPackage@dirty.json"))
+    results = JSON.parsefile(joinpath(results_dir, "results_TestPackage@dirty.json"))
     @test length(keys(results["data"])) == 1
     @test "cos" in keys(results["data"])
 end
