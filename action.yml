@@ -8,6 +8,7 @@ inputs:
   julia-version: { default: '1',            description: 'Julia version' }
   mode:          { default: 'time,memory',  description: 'Comma-separated list of modes for benchpkgtable (e.g. time,memory)' }
   force-time-unit: { default: '',           description: 'Force a time unit for all benchmark results (excluding load time). Valid values: ns, μs, us, ms, s, h. Empty for auto-detection.' }
+  sort:          { default: '',             description: 'Sort the tables by name, ratio (worst regressions first), or a revision column number (largest first). Empty for name.' }
   enable-plots:  { default: 'false',        description: 'Generate & upload plots' }
   tune:          { default: 'false',        description: 'Pass --tune to benchpkg' }
   script:        { default: '',             description: 'Custom benchmark script path' }
@@ -151,7 +152,11 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ""
+        SORT: ${{ inputs.sort }}
       run: |
+        sort_args=()
+        [[ -n "$SORT" ]] && sort_args+=("--sort=$SORT")
+
         echo "## Benchmark Results (Julia v${{ inputs.julia-version }})" > body.md
         echo "" >> body.md
 
@@ -165,6 +170,7 @@ runs:
               --input-dir=results/ \
               --mode=$m \
               --ratio \
+              "${sort_args[@]}" \
               ${{ steps.flags.outputs.table_args }}
             echo ""
             echo "</details>"

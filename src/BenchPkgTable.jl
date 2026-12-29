@@ -10,6 +10,7 @@ using Comonicon
                                  [--ratio]
                                  [--mode <arg>]
                                  [--force-time-unit <arg>]
+                                 [--sort <arg>]
                                  [--url <arg>]
                                  [--path <arg>]
 
@@ -30,6 +31,9 @@ Print a table of the benchmarks of a package as created with `benchpkg`.
    Only used to get the package name.
 - `--force-time-unit <arg>`: Force a time unit for all benchmark results (excluding load time).
   Valid values are "ns", "μs", "us", "ms", "s", "h". If not specified, units are chosen automatically.
+- `--sort <arg>`: How to sort the benchmarks (default: "name"). Use "ratio" to put the worst
+  regressions first (needs exactly two revisions), or a number `n` to sort by the `n`-th
+  revision in `--rev`, largest first. The load time is always at the bottom.
 
 # Flags
 
@@ -46,6 +50,7 @@ Comonicon.@main function benchpkgtable(
     ratio::Bool=false,
     mode::String="time",
     force_time_unit::String="",
+    sort::String="name",
     url::String="",
     path::String="",
 )
@@ -53,6 +58,8 @@ Comonicon.@main function benchpkgtable(
     Base.filter!(!isempty, revs)
 
     @assert length(revs) > 0 "No revisions specified."
+
+    sort_by = parse_sort(sort)
 
     package_name, url, path = get_package_name_defaults(package_name, url, path)
 
@@ -81,6 +88,7 @@ Comonicon.@main function benchpkgtable(
                 add_ratio_col=ratio,
                 key=translate_mode(m),
                 time_unit=effective_time_unit,
+                sort_by=sort_by,
             ),
         )
     end
@@ -89,5 +97,18 @@ Comonicon.@main function benchpkgtable(
 end
 
 translate_mode(s) = s == "time" ? "median" : s
+
+function parse_sort(s::String)
+    s in ("name", "ratio") && return Symbol(s)
+    column = tryparse(Int, s)
+    if column === nothing
+        throw(
+            ArgumentError(
+                "Invalid `--sort`: \"$s\". Use \"name\", \"ratio\", or a column number."
+            ),
+        )
+    end
+    return column
+end
 
 end # AirspeedVelocity.BenchPkgTable

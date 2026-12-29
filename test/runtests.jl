@@ -324,6 +324,90 @@ end
         AirspeedVelocity.Utils.get_time_unit_scale("us")
 end
 
+@testitem "Test table sorting" begin
+    using AirspeedVelocity
+    using OrderedCollections: OrderedDict
+    using JSON3: JSON3
+
+    bench(median, memory) = Dict("median" => median, "memory" => memory, "allocs" => 1)
+
+    # test data where sorting the formatted values would give the wrong order
+    combined_results = OrderedDict(
+        "v1" => OrderedDict(
+            "a_same" => bench(2.0e3, 100),
+            "b_only_v1" => bench(5.0e3, 100),
+            "c_faster" => bench(1.0e9, 100),
+            "d_slower" => bench(30.0, 400),
+            "time_to_load" => bench(1.0e8, 100),
+        ),
+        "v2" => OrderedDict(
+            "a_same" => bench(2.0e3, 200),
+            "c_faster" => bench(1.0e6, 100),
+            "d_slower" => bench(300.0, 100),
+            "e_only_v2" => bench(1.0, 100),
+            "time_to_load" => bench(1.0e9, 100),
+        ),
+    )
+
+    function row_names(table)
+        rows = split(strip(table), "\n")[3:end]
+        return [String(strip(split(row, "|")[2])) for row in rows]
+    end
+    order(; kws...) = row_names(create_table(combined_results; kws...))
+
+    by_name = ["a_same", "b_only_v1", "c_faster", "d_slower", "e_only_v2", "time_to_load"]
+    @test order() == by_name
+    @test order(; sort_by=:name) == by_name
+
+    # Worst regression first:
+    by_ratio = ["d_slower", "a_same", "c_faster", "b_only_v1", "e_only_v2", "time_to_load"]
+    @test order(; sort_by=:ratio) == by_ratio
+    @test order(; sort_by=:ratio, add_ratio_col=false) == by_ratio
+
+    # Largest first:
+    @test order(; sort_by=1) ==
+        ["c_faster", "b_only_v1", "a_same", "d_slower", "e_only_v2", "time_to_load"]
+    @test order(; sort_by=2) ==
+        ["c_faster", "a_same", "d_slower", "e_only_v2", "b_only_v1", "time_to_load"]
+
+    # Sort by memory instead of time:
+    @test order(; sort_by=:ratio, key="memory") ==
+        ["a_same", "c_faster", "d_slower", "b_only_v1", "e_only_v2", "time_to_load"]
+
+    # Should only change the order of the rows:
+    sorted_lines(; kws...) = sort(split(create_table(combined_results; kws...), "\n"))
+    @test sorted_lines(; sort_by=:ratio) == sorted_lines()
+
+    # Error cases
+    @test_throws ArgumentError create_table(combined_results; sort_by=:unknown)
+    @test_throws ArgumentError create_table(combined_results; sort_by=0)
+    @test_throws ArgumentError create_table(combined_results; sort_by=3)
+    only_v1 = OrderedDict("v1" => combined_results["v1"])
+    @test_throws ArgumentError create_table(only_v1; sort_by=:ratio)
+
+    # Test with CLI version:
+    tmpdir = mktempdir()
+    for (rev, a, b) in (("v1", 10, 10), ("v2", 10, 20))
+        data = Dict("a" => Dict("times" => [a]), "b" => Dict("times" => [b]))
+        open(joinpath(tmpdir, "results_TestPackage@$rev.json"), "w") do io
+            JSON3.write(io, Dict("data" => data))
+        end
+    end
+    function cli_order(; kws...)
+        output = joinpath(tmpdir, "table.md")
+        open(output, "w") do io
+            redirect_stdout(io) do
+                benchpkgtable("TestPackage"; rev="v1,v2", input_dir=tmpdir, kws...)
+            end
+        end
+        return row_names(read(output, String))
+    end
+    @test cli_order() == ["a", "b"]
+    @test cli_order(; sort="ratio") == ["b", "a"]
+    @test cli_order(; sort="2") == ["b", "a"]
+    @test_throws ArgumentError cli_order(; sort="unknown")
+end
+
 @testitem "Dirty repo with filter" begin
     using AirspeedVelocity
     using Pkg
