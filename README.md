@@ -187,8 +187,7 @@ benchpkgtable Transducers \
     --rev=v0.4.20,v0.4.70,master
 ```
 
-For large tables, `--sort=ratio` puts the worst regressions at the top when comparing
-two revisions:
+For large tables, `--sort=ratio` puts the worst regressions at the top:
 
 ```bash
 benchpkgtable Transducers \
@@ -344,8 +343,9 @@ Print a table of the benchmarks of a package as created with `benchpkg`.
 - `--force-time-unit <arg>`: Force a time unit for all benchmark results (excluding load time).
   Valid values are "ns", "μs", "us", "ms", "s", "h". If not specified, units are chosen automatically.
 - `--sort <arg>`: How to sort the benchmarks (default: "name"). Use "ratio" to put the worst
-  regressions first (needs exactly two revisions), or a number `n` to sort by the `n`-th
-  revision in `--rev`, largest first. The load time is always at the bottom.
+  regressions first (needs at least two revisions), or a number `n` to sort by the `n`-th
+  revision in `--rev`, largest first. With more than two revisions, "ratio" uses the worst
+  ratio between neighbouring revisions. The load time is always at the bottom.
 
 #### Flags
 

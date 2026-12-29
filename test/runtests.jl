@@ -374,6 +374,30 @@ end
     @test order(; sort_by=:ratio, key="memory") ==
         ["a_same", "c_faster", "d_slower", "b_only_v1", "e_only_v2", "time_to_load"]
 
+    # Sort by worst ratio between neighbouring revisions:
+    three_revs = OrderedDict(
+        "v1" => OrderedDict(
+            "a_faster" => bench(100.0, 0),
+            "b_fixed" => bench(100.0, 0),
+            "c_slower" => bench(100.0, 0),
+            "d_not_in_v2" => bench(100.0, 0),
+            "e_only_v1" => bench(100.0, 0),
+        ),
+        "v2" => OrderedDict(
+            "a_faster" => bench(90.0, 0),
+            "b_fixed" => bench(300.0, 0),
+            "c_slower" => bench(110.0, 0),
+        ),
+        "v3" => OrderedDict(
+            "a_faster" => bench(80.0, 0),
+            "b_fixed" => bench(100.0, 0),
+            "c_slower" => bench(120.0, 0),
+            "d_not_in_v2" => bench(200.0, 0),
+        ),
+    )
+    @test row_names(create_table(three_revs; sort_by=:ratio)) ==
+        ["b_fixed", "d_not_in_v2", "c_slower", "a_faster", "e_only_v1"]
+
     # Should only change the order of the rows:
     sorted_lines(; kws...) = sort(split(create_table(combined_results; kws...), "\n"))
     @test sorted_lines(; sort_by=:ratio) == sorted_lines()

@@ -61,7 +61,11 @@ end
 """Get the value to sort a row by. Returns `NaN` if the row has no such value."""
 function sort_value(results::AbstractVector, row::String, key::String, sort_by::Symbol)
     @assert sort_by == :ratio
-    return sort_value(results, row, key, 1) / sort_value(results, row, key, 2)
+    vals = Float64[sort_value(results, row, key, i) for i in eachindex(results)]
+    filter!(!isnan, vals)
+    # Get the worst ratio between neighbouring revisions:
+    ratios = filter!(!isnan, vals[1:(end - 1)] ./ vals[2:end])
+    return isempty(ratios) ? NaN : minimum(ratios)
 end
 function sort_value(results::AbstractVector, row::String, key::String, sort_by::Int)
     result = results[sort_by]
@@ -86,9 +90,9 @@ function sort_rows(
                 "Use `:name`, `:ratio`, or a column number.",
             ),
         )
-        num_revisions == 2 || throw(
+        num_revisions >= 2 || throw(
             ArgumentError(
-                "Sorting by ratio needs exactly two revisions, but got $num_revisions."
+                "Sorting by ratio needs at least two revisions, but got $num_revisions."
             ),
         )
     elseif !(1 <= sort_by <= num_revisions)
@@ -125,8 +129,9 @@ of the value. The `time_to_load` benchmark always uses auto-detection regardless
 of this setting.
 
 The `sort_by` keyword argument can be used to sort the benchmarks. Valid values are:
-`:name` (default), `:ratio` to put the worst regressions first (needs exactly two revisions),
-or an integer `n` to sort by the `n`-th revision, largest first. Benchmarks without a value
+`:name` (default), `:ratio` to put the worst regressions first (needs at least two revisions),
+or an integer `n` to sort by the `n`-th revision, largest first. With more than two revisions,
+`:ratio` uses the worst ratio between neighbouring revisions. Benchmarks without a value
 to sort by are put last, and `time_to_load` is always at the bottom.
 """
 function create_table(
