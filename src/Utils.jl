@@ -3,7 +3,7 @@ module Utils
 using Pkg: PackageSpec
 using Pkg: Pkg
 using TOML: parsefile
-using JSON3: JSON3
+using JSON: JSON
 using FilePathsBase: isabspath, absolute, PosixPath
 using OrderedCollections: OrderedDict
 using Statistics: mean, median, quantile, std
@@ -133,6 +133,17 @@ function parse_package_spec(specifier::AbstractString)
     )
 end
 
+@unstable function strip_benchmarktools_type_names(x)
+    if x isa AbstractDict
+        return Dict{String,Any}(k => strip_benchmarktools_type_names(v) for (k, v) in x)
+    elseif x isa Vector && length(x) == 2 && x[2] isa AbstractDict
+        _type_name, fields = x
+        return strip_benchmarktools_type_names(fields)
+    else
+        return x
+    end
+end
+
 function _benchmark(
     spec::PackageSpec;
     output_dir::String,
@@ -198,7 +209,7 @@ function _benchmark(
         end
         # Filter out empty strings from extra_pkgs:
         extra_pkgs = filter(x -> x != "", extra_pkgs)
-        pkgs = ["BenchmarkTools", "JSON3", "Pkg", "TOML", extra_pkgs...]
+        pkgs = ["BenchmarkTools", "Pkg", "TOML", extra_pkgs...]
         # Add extra packages
         Pkg.add([parse_package_spec(pkg) for pkg in pkgs]; io=devnull)
     end
@@ -206,8 +217,7 @@ function _benchmark(
     Pkg.activate(old_project; io=devnull)
     results_filename = joinpath(output_dir, "results_" * spec_str * ".json")
     to_exec = quote
-        using BenchmarkTools: @benchmarkable, run, tune!, BenchmarkGroup
-        using JSON3: JSON3
+        using BenchmarkTools: BenchmarkTools, @benchmarkable, run, tune!, BenchmarkGroup
         using Pkg: Pkg
 
         cd($cur_dir)
@@ -303,7 +313,7 @@ function _benchmark(
             results.data[k] = v
         end
         open($results_filename * ".tmp", "w") do io
-            JSON3.write(io, results)
+            BenchmarkTools.save(io, results)
         end
         @info "    [runner] Benchmark results saved at " * $results_filename
     end
@@ -320,9 +330,8 @@ function _benchmark(
     # Return results from JSON file:
     @info "    Benchmark runner exited."
     @info "    Reading results."
-    results = open(results_filename * ".tmp", "r") do io
-        JSON3.read(io, Dict{String,Any})
-    end
+    _versions, (saved_results,) = JSON.parsefile(results_filename * ".tmp")
+    results = strip_benchmarktools_type_names(saved_results)::Dict{String,Any}
     if nsamples_load_time > 1 && haskey(results["data"], "time_to_load")
         @info "    Running additional time-to-load tests."
         load_times = results["data"]["time_to_load"]["times"]
@@ -341,9 +350,7 @@ function _benchmark(
         @info "    Done time-to-load tests."
     end
     # Write to results file:
-    open(results_filename, "w") do io
-        JSON3.write(io, results)
-    end
+    JSON.json(results_filename, results)
     @info "    Finished."
     return results
 end
@@ -630,9 +637,7 @@ function load_results(specs::Vector{PackageSpec}; input_dir::String=".")
         spec_str = get_spec_str(spec)
         results_filename = joinpath(input_dir, "results_" * spec_str * ".json")
         @info "Loading results from $results_filename"
-        results = open(results_filename, "r") do io
-            JSON3.read(io, Dict{String,Any})
-        end
+        results = JSON.parsefile(results_filename; dicttype=Dict{String,Any})
         @info "Flattening results."
         combined_results[spec.rev] = flatten_results(results)
     end
