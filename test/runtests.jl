@@ -448,6 +448,47 @@ end
         "lh/guess-default-branch"
 end
 
+@testitem "Unregistered extra package in benchmark project" begin
+    using AirspeedVelocity
+    using Pkg
+    using TOML
+
+    mktempdir() do dir
+        target = joinpath(dir, "TargetPackage")
+        helper = joinpath(dir, "HelperPackage")
+        Pkg.generate(target; io=devnull)
+        Pkg.generate(helper; io=devnull)
+        run(`git -C $helper init -q`)
+        run(`git -C $helper add Project.toml src`)
+        run(
+            `git -C $helper -c user.name=Test -c user.email=test@example.com commit -qm initial`,
+        )
+
+        uuid = TOML.parsefile(joinpath(helper, "Project.toml"))["uuid"]
+        project = joinpath(dir, "Project.toml")
+        write(project, "[deps]\nHelperPackage = \"$uuid\"\n")
+        script = joinpath(dir, "bench.jl")
+        write(
+            script,
+            """
+            using BenchmarkTools, HelperPackage
+            const SUITE = BenchmarkGroup()
+            SUITE["helper"] = @benchmarkable identity(HelperPackage) evals=1 samples=1
+            """,
+        )
+
+        result = benchmark(
+            Pkg.PackageSpec(; name="TargetPackage", rev="dirty", path=target);
+            output_dir=dir,
+            script,
+            project_toml=project,
+            extra_pkgs=["file://$helper"],
+            filter_benchmarks=["helper"],
+        )
+        @test haskey(result["data"], "helper")
+    end
+end
+
 @testitem "dev sources" begin
     using AirspeedVelocity
     using Pkg

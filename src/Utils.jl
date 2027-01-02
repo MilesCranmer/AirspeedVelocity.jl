@@ -197,6 +197,10 @@ function _benchmark(
     @info "    Adding packages."
     # Precompile once below, not per add (per-add hits JuliaLang/Pkg.jl#4866 on Julia 1.13.2):
     withenv("JULIA_PKG_PRECOMPILE_AUTO" => "0") do
+        extra_pkgs = filter(!isempty, extra_pkgs)
+        if !isempty(extra_pkgs)
+            Pkg.add(parse_package_spec.(extra_pkgs); io=devnull)
+        end
         # "dirty" rev means we want to benchmark the local
         # version of the package at `path`.
         if spec.rev == "dirty"
@@ -207,11 +211,7 @@ function _benchmark(
             end
             Pkg.add(spec; io=devnull)
         end
-        # Filter out empty strings from extra_pkgs:
-        extra_pkgs = filter(x -> x != "", extra_pkgs)
-        pkgs = ["BenchmarkTools", "Pkg", "TOML", extra_pkgs...]
-        # Add extra packages
-        Pkg.add([parse_package_spec(pkg) for pkg in pkgs]; io=devnull)
+        Pkg.add(["BenchmarkTools", "Pkg", "TOML"]; io=devnull)
     end
     Pkg.precompile()
     Pkg.activate(old_project; io=devnull)
