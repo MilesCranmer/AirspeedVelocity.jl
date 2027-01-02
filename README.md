@@ -161,6 +161,7 @@ Each matrix leg writes its own comment (Option 1) or section in the job summary 
 | `exeflags`        | `""`             | `--exeflags` for Julia runner               |
 | `extra-pkgs`      | `""`             | `--add` extra packages (comma-separated)    |
 | `force-time-unit` | `""`             | Force a time unit (excluding load time)     |
+| `sort`            | `""`             | `--sort` for the tables (`name`, `ratio`, or a column number) |
 | `cache`           | `"true"`         | Cache the Julia depot between runs          |
 
 ## Further examples
@@ -184,6 +185,15 @@ We can explicitly view the results of the benchmark as a table with `benchpkgtab
 ```bash
 benchpkgtable Transducers \
     --rev=v0.4.20,v0.4.70,master
+```
+
+For large tables, `--sort=ratio` puts the worst regressions at the top:
+
+```bash
+benchpkgtable Transducers \
+    --rev=v0.4.20,master \
+    --ratio \
+    --sort=ratio
 ```
 
 We can also generate plots of the revisions with:
@@ -311,6 +321,7 @@ You can also just generate a table from stored JSON results:
                                  [--ratio]
                                  [--mode <arg>]
                                  [--force-time-unit <arg>]
+                                 [--sort <arg>]
                                  [--url <arg>]
                                  [--path <arg>]
 
@@ -331,6 +342,10 @@ Print a table of the benchmarks of a package as created with `benchpkg`.
    Only used to get the package name.
 - `--force-time-unit <arg>`: Force a time unit for all benchmark results (excluding load time).
   Valid values are "ns", "μs", "us", "ms", "s", "h". If not specified, units are chosen automatically.
+- `--sort <arg>`: How to sort the benchmarks (default: "name"). Use "ratio" to put the worst
+  regressions first (needs at least two revisions), or a number `n` to sort by the `n`-th
+  revision in `--rev`, largest first. With more than two revisions, "ratio" uses the worst
+  ratio between neighbouring revisions. The load time is always at the bottom.
 
 #### Flags
 

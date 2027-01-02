@@ -58,6 +58,59 @@ function format_memory(::Missing)
     return ""
 end
 
+"""Get the value to sort a row by. Returns `NaN` if the row has no such value."""
+function sort_value(results::AbstractVector, row::String, key::String, sort_by::Symbol)
+    @assert sort_by == :ratio
+    vals = Float64[sort_value(results, row, key, i) for i in eachindex(results)]
+    filter!(!isnan, vals)
+    # Get the worst ratio between neighbouring revisions:
+    ratios = filter!(!isnan, vals[1:(end - 1)] ./ vals[2:end])
+    return isempty(ratios) ? NaN : minimum(ratios)
+end
+function sort_value(results::AbstractVector, row::String, key::String, sort_by::Int)
+    result = results[sort_by]
+    haskey(result, row) || return NaN
+    return Float64(get(result[row], key, NaN))::Float64
+end
+
+"""Sort the table rows by `sort_by`. Rows without a value to sort by are put last."""
+function sort_rows(
+    rows::Vector{String},
+    combined_results::OrderedDict,
+    key::String,
+    sort_by::Union{Symbol,Int},
+)
+    sort_by == :name && return rows
+
+    num_revisions = length(combined_results)
+    if sort_by isa Symbol
+        sort_by == :ratio || throw(
+            ArgumentError(
+                "Invalid `sort_by`: $(repr(sort_by)). " *
+                "Use `:name`, `:ratio`, or a column number.",
+            ),
+        )
+        num_revisions >= 2 || throw(
+            ArgumentError(
+                "Sorting by ratio needs at least two revisions, but got $num_revisions."
+            ),
+        )
+    elseif !(1 <= sort_by <= num_revisions)
+        throw(
+            ArgumentError(
+                "Cannot sort by column $sort_by: the table has $num_revisions revision(s)."
+            ),
+        )
+    end
+
+    results = collect(values(combined_results))
+    sort_values = Float64[sort_value(results, row, key, sort_by) for row in rows]
+    comparable = findall(!isnan, sort_values)
+    # Smallest ratio (worst regression) first, otherwise largest value first:
+    order = sort(comparable; by=i -> sort_values[i], rev=(sort_by != :ratio))
+    return rows[vcat(order, findall(isnan, sort_values))]
+end
+
 """
     create_table(combined_results::OrderedDict; kws...)
 
@@ -74,6 +127,12 @@ all benchmark results. Valid values are: `:ns`, `Symbol("μs")`, `:ms`, `:s`, `:
 If not specified (default), the unit is automatically chosen based on the magnitude
 of the value. The `time_to_load` benchmark always uses auto-detection regardless
 of this setting.
+
+The `sort_by` keyword argument can be used to sort the benchmarks. Valid values are:
+`:name` (default), `:ratio` to put the worst regressions first (needs at least two revisions),
+or an integer `n` to sort by the `n`-th revision, largest first. With more than two revisions,
+`:ratio` uses the worst ratio between neighbouring revisions. Benchmarks without a value
+to sort by are put last, and `time_to_load` is always at the bottom.
 """
 function create_table(
     combined_results::OrderedDict;
@@ -81,6 +140,7 @@ function create_table(
     add_ratio_col=true,
     time_unit::Union{Nothing,Symbol}=nothing,
     formatter=nothing,
+    sort_by::Union{Symbol,Int}=:name,
 )
     num_revisions = length(combined_results)
     num_cols = 1 + num_revisions
@@ -93,6 +153,8 @@ function create_table(
             push!(all_keys, extra_key)
         end
     end
+
+    all_keys = sort_rows(String.(all_keys), combined_results, String(key), sort_by)
 
     # Always put `time_to_load` at bottom:
     if in("time_to_load", all_keys)
