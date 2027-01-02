@@ -4,11 +4,10 @@ import ..Utils: get_spec_str, get_reasonable_time_unit
 using Statistics: median
 using Pkg: PackageSpec
 using OrderedCollections: OrderedDict
-using DispatchDoctor: @unstable
 
 # Now, we want to create a plot for each key, over the different revisions,
 # ordered by the order in which they were passed:
-@unstable function create_line_plot(data, names, title)
+function create_line_plot(data, names, title)
     medians = [d["median"] for d in data]
 
     # Default unit of time is ns. Let's find one of
@@ -21,13 +20,13 @@ using DispatchDoctor: @unstable
     lower = minimum(medians)
     upper = maximum(medians)
 
-    pdata = (;
-        x=names,
-        y=medians,
-        type="scatter",
-        mode="lines+markers",
-        marker=(symbol="circle",),
-        showlegend=false,
+    pdata = Dict{Symbol,Any}(
+        :x => names,
+        :y => medians,
+        :type => "scatter",
+        :mode => "lines+markers",
+        :marker => (symbol="circle",),
+        :showlegend => false,
     )
 
     if "75" in keys(first(data))
@@ -40,23 +39,22 @@ using DispatchDoctor: @unstable
             lower = minimum(medians .- lower_errors)
         end
 
-        error_y = (;
+        pdata[:error_y] = (;
             type="data", symmetric=false, array=upper_errors, arrayminus=lower_errors
         )
-        pdata = (; pdata..., error_y)
     end
 
     between = upper - lower
 
     p = (;
         data=[pdata],
-        layout=(;
-            xaxis=(title="Revision",),
-            yaxis=(
+        layout=Dict{Symbol,Any}(
+            :xaxis => (title="Revision",),
+            :yaxis => (
                 title="Duration [$unit_name]",
                 range=[lower - 0.1 * between, upper + 0.1 * between],
             ),
-            annotations=[
+            :annotations => [
                 (;
                     text=title,
                     xref="paper",
@@ -91,7 +89,7 @@ and combines the plots in each group vertically. It returns an array of combined
   group of up to `npart` vertical plots. Each has the `data` and `layout` of a Plotly
   figure, and can be saved with `PlotlyKaleido.savefig`.
 """
-@unstable function combined_plots(combined_results::OrderedDict; npart=10)
+function combined_plots(combined_results::OrderedDict; npart=10)
     # Creating and saving plots
     plots = []
     names = collect(keys(combined_results))
@@ -107,24 +105,29 @@ and combines the plots in each group vertically. It returns an array of combined
 
     return [
         let npart = i2 - i1 + 1
-            all_data = []
+            all_data = Dict{Symbol,Any}[]
 
             layout = Dict{Symbol,Any}(:annotations => [])
 
             for (i, p) in enumerate(plots[i1:i2])
-                (i == 1) && (layout[:xaxis1] = p.layout.xaxis)
+                data = p.data[1]
+
+                (i == 1) && (layout[:xaxis1] = p.layout[:xaxis])
                 # layout["xaxis$(i)"].anchor = "y$(i)"
-                layout[Symbol("yaxis$(i)")] = p.layout.yaxis
+                layout[Symbol("yaxis$(i)")] = p.layout[:yaxis]
                 # layout["yaxis$(i)"].anchor = "x$(i)"
 
-                push!(all_data, (; p.data[1]..., xaxis="x1", yaxis="y$(i)"))
+                data[:xaxis] = "x1"
+                data[:yaxis] = "y$(i)"
 
-                bot, top = p.layout.yaxis.range
+                push!(all_data, data)
+
+                bot, top = p.layout[:yaxis].range
                 between = top - bot
                 push!(
                     layout[:annotations],
                     (;
-                        text=p.layout.annotations[1].text,
+                        text=p.layout[:annotations][1].text,
                         xref="paper",
                         x=0.5,
                         xanchor="center",
@@ -141,7 +144,7 @@ and combines the plots in each group vertically. It returns an array of combined
             layout[:height] = 250 * npart
             layout[:grid] = (; rows=npart, columns=1) #, roworder="bottom to top")
 
-            (; data=all_data, layout=NamedTuple(layout))
+            (; data=all_data, layout)
         end for (i1, i2) in partitions
     ]
 end

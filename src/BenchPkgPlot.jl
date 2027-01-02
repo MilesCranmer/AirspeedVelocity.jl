@@ -45,16 +45,16 @@ Comonicon.@main function benchpkgplot(
         savefig(
             first(plots),
             joinpath(output_dir, "plot_$(package_name).$(format)");
-            height=first(plots).layout.height,
-            width=first(plots).layout.width,
+            height=first(plots).layout[:height],
+            width=first(plots).layout[:width],
         )
     else
         for (i, p) in enumerate(plots)
             savefig(
                 p,
                 joinpath(output_dir, "plot_$(package_name)_$i.$(format)");
-                height=p.layout.height,
-                width=p.layout.width,
+                height=p.layout[:height],
+                width=p.layout[:width],
             )
         end
     end
