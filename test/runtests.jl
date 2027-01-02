@@ -327,7 +327,7 @@ end
 @testitem "Dirty repo with filter" begin
     using AirspeedVelocity
     using Pkg
-    using JSON3
+    using JSON
 
     # Create a package with a dirty repo:
     tmpdir = mktempdir()
@@ -362,7 +362,7 @@ end
     )
     @test isfile(joinpath(results_dir, "results_TestPackage@dirty.json"))
     # check that only the cos benchmark was run:
-    results = JSON3.read(joinpath(results_dir, "results_TestPackage@dirty.json"))
+    results = JSON.parsefile(joinpath(results_dir, "results_TestPackage@dirty.json"))
     @test length(keys(results["data"])) == 1
     @test "cos" in keys(results["data"])
 end
@@ -448,70 +448,45 @@ end
         "lh/guess-default-branch"
 end
 
-@testitem "extra packages satisfy benchmark Project.toml" begin
+@testitem "Unregistered extra package in benchmark project" begin
     using AirspeedVelocity
     using Pkg
     using TOML
 
-    tmpdir = mktempdir()
-    cd(tmpdir)
-    Pkg.generate("TargetPackage")
-    Pkg.generate("HelperPackage")
+    mktempdir() do dir
+        target = joinpath(dir, "TargetPackage")
+        helper = joinpath(dir, "HelperPackage")
+        Pkg.generate(target; io=devnull)
+        Pkg.generate(helper; io=devnull)
+        run(`git -C $helper init -q`)
+        run(`git -C $helper add Project.toml src`)
+        run(
+            `git -C $helper -c user.name=Test -c user.email=test@example.com commit -qm initial`,
+        )
 
-    helper_path = joinpath(tmpdir, "HelperPackage")
-    helper_src = joinpath(helper_path, "src", "HelperPackage.jl")
-    write(
-        helper_src,
-        """
-        module HelperPackage
-        f() = 1
-        end
-        """,
-    )
-    helper_project = TOML.parsefile(joinpath(helper_path, "Project.toml"))
-    run(`git -C $helper_path init`)
-    run(`git -C $helper_path add .`)
-    run(`git -C $helper_path config user.name user`)
-    run(`git -C $helper_path config user.email user@example.com`)
-    run(`git -C $helper_path commit -m initial`)
+        uuid = TOML.parsefile(joinpath(helper, "Project.toml"))["uuid"]
+        project = joinpath(dir, "Project.toml")
+        write(project, "[deps]\nHelperPackage = \"$uuid\"\n")
+        script = joinpath(dir, "bench.jl")
+        write(
+            script,
+            """
+            using BenchmarkTools, HelperPackage
+            const SUITE = BenchmarkGroup()
+            SUITE["helper"] = @benchmarkable identity(HelperPackage) evals=1 samples=1
+            """,
+        )
 
-    bench_project = joinpath(tmpdir, "BenchmarkProject.toml")
-    write(
-        bench_project,
-        """
-        [deps]
-        HelperPackage = "$(helper_project["uuid"])"
-        """,
-    )
-
-    script = joinpath(tmpdir, "bench.jl")
-    write(
-        script,
-        """
-        using BenchmarkTools
-        using TargetPackage
-        using HelperPackage
-
-        const SUITE = BenchmarkGroup()
-        SUITE["helper"] = @benchmarkable HelperPackage.f() evals=1 samples=1
-        """,
-    )
-
-    output_dir = mktempdir()
-    AirspeedVelocity.Utils.benchmark(
-        Pkg.PackageSpec(;
-            name="TargetPackage", rev="dirty", path=joinpath(tmpdir, "TargetPackage")
-        );
-        output_dir=output_dir,
-        script=script,
-        tune=false,
-        exeflags=``,
-        extra_pkgs=[helper_path],
-        filter_benchmarks=String[],
-        project_toml=bench_project,
-        nsamples_load_time=1,
-    )
-    @test isfile(joinpath(output_dir, "results_TargetPackage@dirty.json"))
+        result = benchmark(
+            Pkg.PackageSpec(; name="TargetPackage", rev="dirty", path=target);
+            output_dir=dir,
+            script,
+            project_toml=project,
+            extra_pkgs=["file://$helper"],
+            filter_benchmarks=["helper"],
+        )
+        @test haskey(result["data"], "helper")
+    end
 end
 
 @testitem "dev sources" begin

@@ -1,5 +1,6 @@
 ```@meta
 CurrentModule = AirspeedVelocity
+EditURL = "../../README.md"
 ```
 
 <README>

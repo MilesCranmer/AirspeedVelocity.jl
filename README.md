@@ -1,7 +1,7 @@
 # AirspeedVelocity.jl
 
-[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://MilesCranmer.github.io/AirspeedVelocity.jl/stable/)
-[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://MilesCranmer.github.io/AirspeedVelocity.jl/dev/)
+[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://astroautomata.com/AirspeedVelocity.jl/stable/)
+[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://astroautomata.com/AirspeedVelocity.jl/dev/)
 [![Build Status](https://github.com/MilesCranmer/AirspeedVelocity.jl/actions/workflows/CI.yml/badge.svg?branch=master)](https://github.com/MilesCranmer/AirspeedVelocity.jl/actions/workflows/CI.yml?query=branch%3Amaster)
 [![Coverage](https://coveralls.io/repos/github/MilesCranmer/AirspeedVelocity.jl/badge.svg?branch=master)](https://coveralls.io/github/MilesCranmer/AirspeedVelocity.jl?branch=master)
 
@@ -65,14 +65,12 @@ AirspeedVelocity.jl provides two ways to display benchmark results in GitHub Act
 
 ### Option 1: PR Comments
 
-Posts benchmark results as comments on pull requests.
-
-Add `.github/workflows/benchmark.yml` to your package:
+Add these two files to `.github/workflows/` in your package. `benchmark.yml` runs the benchmarks:
 
 ```yaml
 name: Benchmark this PR
 on:
-  pull_request_target:
+  pull_request:
     branches: [ master ]  # change to your default branch
 permissions:
   pull-requests: write    # needed to post comments
@@ -85,6 +83,28 @@ jobs:
         with:
           julia-version: '1'
 ```
+
+`benchmark_comment.yml` posts the results on PRs from forks, which GitHub doesn't allow to comment themselves:
+
+```yaml
+name: Benchmark comment
+on:
+  workflow_run:
+    workflows: ["Benchmark this PR"]  # must match the name: in benchmark.yml
+    types: [completed]
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: MilesCranmer/AirspeedVelocity.jl/comment@action-v1
+```
+
+**Migrating from `pull_request_target`.** GitHub now blocks `pull_request_target` by default in public repositories.
+Change `pull_request_target:` to `pull_request:` in your benchmark workflow and add `benchmark_comment.yml`.
 
 ### Option 2: Job Summary
 
@@ -141,6 +161,7 @@ Each matrix leg writes its own comment (Option 1) or section in the job summary 
 | `exeflags`        | `""`             | `--exeflags` for Julia runner               |
 | `extra-pkgs`      | `""`             | `--add` extra packages (comma-separated)    |
 | `force-time-unit` | `""`             | Force a time unit (excluding load time)     |
+| `cache`           | `"true"`         | Cache the Julia depot between runs          |
 
 ## Further examples
 

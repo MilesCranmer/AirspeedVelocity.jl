@@ -17,6 +17,7 @@ inputs:
   exeflags:      { default: '',             description: '--exeflags for Julia' }
   extra-pkgs:    { default: '',             description: '--add extra packages (comma-sep)' }
   job-summary:   { default: 'false',        description: 'Output to job summary instead of PR comment' }
+  cache:         { default: 'true',         description: 'Cache the Julia depot between runs with julia-actions/cache' }
 
 runs:
   using: composite
@@ -25,6 +26,9 @@ runs:
       with:
         ref: ${{ github.event.pull_request.head.sha }}
         persist-credentials: false  # Just for security considerations
+        # This workflow intentionally benchmarks fork PR code.
+        # Required by newer actions/checkout@v6 releases under pull_request_target.
+        allow-unsafe-pr-checkout: true
 
     - name: Setup Julia
       uses: julia-actions/setup-julia@v3
@@ -34,6 +38,7 @@ runs:
         version: ${{ inputs.julia-version }}
 
     - name: Cache Julia packages
+      if: ${{ inputs.cache == 'true' }}
       uses: julia-actions/cache@v3
       env:
         GITHUB_TOKEN: ""
@@ -42,11 +47,12 @@ runs:
       shell: bash
       env:
         GITHUB_TOKEN: ""
+        JULIA_NUM_THREADS: "2"
+        JULIA_PKG_PRECOMPILE_AUTO: "0"
       run: |
-        export JULIA_NUM_THREADS=2
         # Lightweight build step, as sometimes the runner runs out of memory:
-        julia -e 'ENV["JULIA_PKG_PRECOMPILE_AUTO"]=0; using Pkg; pkg"add AirspeedVelocity@${{ inputs.asv-version }}"'
-        julia -e 'ENV["JULIA_PKG_PRECOMPILE_AUTO"]=0; import Pkg; Pkg.build("AirspeedVelocity")'
+        julia -e 'using Pkg; pkg"add AirspeedVelocity@${{ inputs.asv-version }}"'
+        julia -e 'import Pkg; Pkg.build("AirspeedVelocity")'
 
     - name: Add ~/.julia/bin to PATH
       run: echo "$HOME/.julia/bin" >> "$GITHUB_PATH"
@@ -172,15 +178,42 @@ runs:
           } >> body.md
         fi
 
+    - name: Choose where to publish results
+      id: results
+      shell: bash
+      env:
+        JOB_SUMMARY: ${{ inputs.job-summary == 'true' }}
+        HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+      run: |
+        if [[ $JOB_SUMMARY == true ]]; then
+          route=summary
+        elif [[ $GITHUB_EVENT_NAME == pull_request && $HEAD_REPOSITORY != "$GITHUB_REPOSITORY" && $REPOSITORY_PRIVATE != true ]]; then
+          route=artifact
+          echo "::notice::PRs from forks can't comment, so benchmark_comment.yml posts these results on the PR. They are also in this run's job summary. Setup: https://github.com/MilesCranmer/AirspeedVelocity.jl#option-1-pr-comments"
+        else
+          route=comment
+        fi
+        echo "route=$route" >> "$GITHUB_OUTPUT"
+
     - name: Write to job summary
-      if: ${{ inputs.job-summary == 'true' }}
+      if: ${{ steps.results.outputs.route != 'comment' }}
       shell: bash
       env:
         GITHUB_TOKEN: ""
       run: cat body.md >> "$GITHUB_STEP_SUMMARY"
 
+    - name: Upload benchmark results
+      if: ${{ steps.results.outputs.route == 'artifact' }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: airspeedvelocity-results-julia-${{ inputs.julia-version }}
+        path: body.md
+        overwrite: true
+        if-no-files-found: error
+
     - name: Find comment
-      if: ${{ inputs.job-summary != 'true' }}
+      if: ${{ steps.results.outputs.route == 'comment' }}
       uses: peter-evans/find-comment@v4
       id: find
       with:
@@ -189,7 +222,7 @@ runs:
         body-includes: "Benchmark Results (Julia v${{ inputs.julia-version }})"
 
     - name: Create or update comment
-      if: ${{ inputs.job-summary != 'true' }}
+      if: ${{ steps.results.outputs.route == 'comment' }}
       uses: peter-evans/create-or-update-comment@v5
       with:
         comment-id: ${{ steps.find.outputs.comment-id }}
